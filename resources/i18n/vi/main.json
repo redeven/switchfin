@@ -220,6 +220,7 @@
       "latency_hacks": "Đồng bộ video độ trễ thấp (có thể gây mất khung hình)",
       "in_memory_cache": "Trong bộ nhớ đệm",
       "hwdec": "Giải mã phần cứng",
+      "hdr": "Đầu ra HDR (yêu cầu khởi động lại)",
       "force_directplay": "Buộc phát trực tiếp",
       "osd_on_toggle": "Hiển thị OSD khi tạm ngưng",
       "touch_gesture": "Cảm ứng để tua nhanh",

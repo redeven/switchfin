@@ -221,6 +221,7 @@
       "in_memory_cache": "Ve vyrovnávací paměti",
       "vo": "Video výstup",
       "hwdec": "Hardwarové dekódování",
+      "hdr": "Výstup HDR (vyžaduje restart)",
       "force_directplay": "Vynutit přímé přehrávání",
       "osd_on_toggle": "Zobrazit OSD při pozastavení",
       "touch_gesture": "Dotykové gesto pro hledání kroku",

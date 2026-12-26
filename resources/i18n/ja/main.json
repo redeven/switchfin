@@ -221,6 +221,7 @@
       "in_memory_cache": "インメモリーキャッシュ",
       "vo": "ビデオ出力",
       "hwdec": "ハードウェアデコード",
+      "hdr": "HDR出力（再起動が必要）",
       "force_directplay": "ダイレクトプレーを強制する",
       "osd_on_toggle": "一時停止時にOSDを表示する",
       "touch_gesture": "タッチジェスチャーでステップをシーク",

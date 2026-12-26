@@ -221,6 +221,7 @@
       "in_memory_cache": "Cache di decodifica",
       "vo": "Uscita video",
       "hwdec": "Decodifica hardware",
+      "hdr": "Uscita HDR (richiede riavvio)",
       "force_directplay": "Forza la decodifica sul client",
       "osd_on_toggle": "Mostra i controlli in pausa",
       "touch_gesture": "Abilita i gesti per l'avanzamento",

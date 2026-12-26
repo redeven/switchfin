@@ -16,6 +16,7 @@
 #include "view/gallery_view.hpp"
 #include "view/search_list.hpp"
 #include "view/video_view.hpp"
+#include "view/wayland_video_surface.hpp"
 #include "view/selector_cell.hpp"
 #include "view/button_close.hpp"
 #include "view/text_box.hpp"
@@ -79,6 +80,9 @@ int main(int argc, char* argv[]) {
     // Return directly to the desktop when closing the application (only for NX)
     brls::Application::getPlatform()->exitToHomeMode(true);
 
+#ifdef USE_WAYLAND_HDR
+    if (MPVCore::HDR_OUTPUT) WaylandVideoSurface::requestTransparentWindow();
+#endif
     brls::Application::createWindow(fmt::format("{} for {}", AppVersion::getPackageName(), AppVersion::getPlatform()));
 
     // Have the application register an action on every activity that will quit when you press BUTTON_START

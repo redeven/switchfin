@@ -221,6 +221,7 @@
       "in_memory_cache": "Cache en mémoire",
       "vo": "Sortie vidéo",
       "hwdec": "Décodage matériel",
+      "hdr": "Sortie HDR (redémarrage requis)",
       "force_directplay": "Forcer la lecture directe",
       "osd_on_toggle": "Afficher l'interface de contrôle lors de la pause",
       "touch_gesture": "Activer les gestes de progression de lecture",

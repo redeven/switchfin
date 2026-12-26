@@ -221,6 +221,7 @@
       "in_memory_cache": "解碼快取",
       "vo": "視訊輸出",
       "hwdec": "硬體解碼",
+      "hdr": "HDR 輸出（需要重新啟動）",
       "force_directplay": "強制用戶端解碼",
       "osd_on_toggle": "暫停時顯示控制介面",
       "touch_gesture": "啟用播放進度手勢",

@@ -221,6 +221,7 @@
       "in_memory_cache": "Pamięć podręczna dekodowania",
       "vo": "Wyjście wideo",
       "hwdec": "Dekodowanie sprzętowe",
+      "hdr": "Wyjście HDR (wymaga ponownego uruchomienia)",
       "force_directplay": "Wymuś dekodowanie po stronie klienta",
       "osd_on_toggle": "Pokazuj elementy sterujące podczas pauzy",
       "touch_gesture": "Włącz gesty postępu odtwarzania",

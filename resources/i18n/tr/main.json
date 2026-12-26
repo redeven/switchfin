@@ -221,6 +221,7 @@
       "in_memory_cache": "Bellek içi önbellek",
       "vo": "Video çıktısı",
       "hwdec": "Donanımsal kod çözme",
+      "hdr": "HDR çıkışı (yeniden başlatma gerekli)",
       "force_directplay": "Doğrudan oynatmaya zorla",
       "osd_on_toggle": "Durdurulduğunda video arayüzünü göster",
       "touch_gesture": "İleri/geri sarma için dokunma hareketi",

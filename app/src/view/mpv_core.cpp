@@ -357,6 +357,19 @@ void MPVCore::init() {
         opengl_fbo.fbo = default_framebuffer;
         mpv_params     = opengl_params;
         params         = opengl_init;
+#ifdef USE_WAYLAND_HDR
+        if (MPVCore::HDR_OUTPUT) this->videoSurface = WaylandVideoSurface::create();
+        surface_depth = 0;
+        if (this->videoSurface) {
+            opengl_fbo.fbo = 0;
+            surface_depth  = this->videoSurface->getDepth();
+            userTargetTrc  = getString("target-trc");
+            userTargetPrim = getString("target-prim");
+            userTargetPeak = getString("target-peak");
+            colorTarget    = {};
+            check_error(mpv_observe_property(mpv, 12, "video-params", MPV_FORMAT_NONE));
+        }
+#endif
     }
 #endif
 #ifdef BOREALIS_USE_D3D11
@@ -382,9 +395,14 @@ void MPVCore::init() {
 #endif
 
 #ifndef ANDROID
-    if (mpv_render_context_create(&mpv_context, mpv, params) < 0) {
-        mpv_terminate_destroy(mpv);
-        brls::fatal("failed to initialize mpv context");
+    {
+#ifdef USE_WAYLAND_HDR
+        WaylandVideoSurface::ContextGuard guard(this->videoSurface.get());
+#endif
+        if (mpv_render_context_create(&mpv_context, mpv, params) < 0) {
+            mpv_terminate_destroy(mpv);
+            brls::fatal("failed to initialize mpv context");
+        }
     }
 #endif
     brls::Logger::info("version: {} ffmpeg {}", getString("mpv-version"), getString("ffmpeg-version"));
@@ -435,9 +453,15 @@ void MPVCore::clean() {
     render_pending = false;
 #endif
     if (this->mpv_context) {
+#ifdef USE_WAYLAND_HDR
+        WaylandVideoSurface::ContextGuard guard(this->videoSurface.get());
+#endif
         mpv_render_context_free(this->mpv_context);
         this->mpv_context = nullptr;
     }
+#ifdef USE_WAYLAND_HDR
+    this->videoSurface.reset();
+#endif
 
     brls::Logger::info("trying terminate mpv");
     if (this->mpv) {
@@ -591,6 +615,12 @@ void MPVCore::draw(brls::Rect area, float alpha) {
 #else
     // 只在非透明时绘制视频，可以避免退出页面时视频画面残留
     if (alpha >= 1 && !this->video_stopped) {
+#ifdef USE_WAYLAND_HDR
+        if (this->videoSurface) {
+            this->drawVideoSurface();
+            return;
+        }
+#endif
 #ifdef BOREALIS_USE_D3D11
         brls::D3D11Render *d3d11Render =
             dynamic_cast<brls::D3D11Render *>(brls::Application::getPlatform()->getVideoContext()->getRender());
@@ -622,6 +652,66 @@ void MPVCore::draw(brls::Rect area, float alpha) {
     }
 #endif
 }
+
+#ifdef USE_WAYLAND_HDR
+void MPVCore::drawVideoSurface() {
+    if (videoSurface->dispatchEvents()) this->updateColorTarget();
+    videoSurface->resize();
+    opengl_fbo.w = videoSurface->getWidth();
+    opengl_fbo.h = videoSurface->getHeight();
+    {
+        WaylandVideoSurface::ContextGuard guard(videoSurface.get());
+        mpv_render_context_render(this->mpv_context, mpv_params);
+        videoSurface->present();
+        mpv_render_context_report_swap(this->mpv_context);
+    }
+    // The video is below the window: make the window transparent before the UI is drawn
+    glClearColor(0, 0, 0, 0);
+    glClear(GL_COLOR_BUFFER_BIT);
+}
+
+MPVCore::ColorTarget MPVCore::selectColorTarget() {
+    ColorTarget target;
+    const std::string gamma = getString("video-params/gamma");
+    if (!videoSurface->displayIsHdr() || (gamma != "pq" && gamma != "hlg")) return target;
+
+    target.hdr = true;
+    if (gamma == "hlg") {
+        // HLG is relative to the display, BT.2100 defines it for a nominal peak of 1000 cd/m²
+        target.peak = "1000";
+        target.metadata.maxLuma = 1000;
+        return target;
+    }
+
+    // The highest peak PQ can encode, so mpv never tone maps
+    target.peak = "10000";
+    target.metadata.minLuma = getDouble("video-params/min-luma");
+    target.metadata.maxLuma = getDouble("video-params/max-luma");
+    target.metadata.maxCll = getDouble("video-params/max-cll");
+    target.metadata.maxFall = getDouble("video-params/max-fall");
+    const std::array<const char *, 8> coordinates = {
+        "red-x", "red-y", "green-x", "green-y", "blue-x", "blue-y", "white-x", "white-y"};
+    for (size_t i = 0; i < coordinates.size(); i++)
+        target.metadata.primaries[i] = getDouble(fmt::format("video-params/prim-{}", coordinates[i]));
+    return target;
+}
+
+void MPVCore::updateColorTarget() {
+    ColorTarget target = this->selectColorTarget();
+    if (target.hdr == colorTarget.hdr && target.peak == colorTarget.peak && target.metadata == colorTarget.metadata)
+        return;
+    colorTarget = target;
+
+    const bool hdr = target.hdr && videoSurface->setHdr(target.metadata);
+    if (!hdr) videoSurface->setSdr();
+    brls::Logger::info("MPVCore => {} output", hdr ? "HDR" : "SDR");
+
+    // Synchronous, so that the next rendered frame matches the surface
+    mpv_set_property_string(mpv, "target-trc", hdr ? "pq" : userTargetTrc.c_str());
+    mpv_set_property_string(mpv, "target-prim", hdr ? "bt.2020" : userTargetPrim.c_str());
+    mpv_set_property_string(mpv, "target-peak", hdr ? target.peak.c_str() : userTargetPeak.c_str());
+}
+#endif
 
 std::string MPVCore::getCacheSpeed() const {
     if ((cache_speed >> 20) > 0) {
@@ -682,6 +772,9 @@ void MPVCore::eventMainLoop() {
         case MPV_EVENT_END_FILE: {
             // event 7: 文件播放结束
             this->video_stopped = true;
+#ifdef USE_WAYLAND_HDR
+            if (this->videoSurface) this->videoSurface->hide();
+#endif
             auto node = (mpv_event_end_file *)event->data;
             if (node->reason == MPV_END_FILE_REASON_ERROR) {
                 brls::Logger::error("MPVCore => FILE ERROR: {}", mpv_error_string(node->error));
@@ -721,6 +814,12 @@ void MPVCore::eventMainLoop() {
                 mpvCoreEvent.fire(MpvEventEnum::TRACKS_CHANGED);
                 break;
             }
+#ifdef USE_WAYLAND_HDR
+            if (event->reply_userdata == 12) {
+                if (this->videoSurface) this->updateColorTarget();
+                break;
+            }
+#endif
             if (prop->format == MPV_FORMAT_NONE) break;
 
             switch (event->reply_userdata) {
@@ -792,6 +891,9 @@ void MPVCore::reset() {
     this->cache_speed = 0;  // Bps
     this->playback_time = 0;
     this->video_progress = 0;
+#ifdef USE_WAYLAND_HDR
+    if (this->videoSurface) this->videoSurface->hide();
+#endif
 
     setFrameSize(rect);
 }

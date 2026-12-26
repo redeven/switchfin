@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+* player: add HDR output on Linux Wayland (HDR10 and HLG)
+
 ## [1.0.1]
 
 ### Added

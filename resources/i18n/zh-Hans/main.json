@@ -221,6 +221,7 @@
       "in_memory_cache": "解码缓存",
       "vo": "视频输出",
       "hwdec": "硬件解码",
+      "hdr": "HDR 输出 (需要重启)",
       "force_directplay": "强制客户端解码",
       "osd_on_toggle": "暂停时显示控制界面",
       "touch_gesture": "启用播放进度手势",

@@ -47,6 +47,8 @@
                 marginBottom="30px">
                 <brls:BooleanCell
                     id="setting/video/hwdec" />
+                <brls:BooleanCell
+                    id="setting/video/hdr" />
                 <brls:SelectorCell
                     id="setting/mpv/vo" />
                 <brls:BooleanCell

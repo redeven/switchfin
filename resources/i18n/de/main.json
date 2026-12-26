@@ -221,6 +221,7 @@
       "in_memory_cache": "Arbeitsspeicher-Cache",
       "vo": "Videoausgabe",
       "hwdec": "Hardwaredekodierung",
+      "hdr": "HDR-Ausgabe (Neustart erforderlich)",
       "force_directplay": "Direct Play erzwingen",
       "osd_on_toggle": "OSD bei Pause anzeigen",
       "touch_gesture": "Touch-Geste für Sprungschritt",

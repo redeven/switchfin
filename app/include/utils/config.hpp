@@ -83,6 +83,7 @@ public:
         PLAYER_SPEED,
         PLAYER_HWDEC,
         PLAYER_HWDEC_CUSTOM,
+        PLAYER_HDR,
         PLAYER_ASPECT,
         PLAYER_TV_MODE,
         PLAYER_LATENCY_HACKS,

@@ -221,6 +221,7 @@
       "in_memory_cache": "Caché en memoria",
       "vo": "Salida de vídeo",
       "hwdec": "Decodificación por hardware",
+      "hdr": "Salida HDR (requiere reinicio)",
       "force_directplay": "Forzar reproducción directa",
       "osd_on_toggle": "Mostrar panel OSD al pausar",
       "touch_gesture": "Gesto táctil para progresión",

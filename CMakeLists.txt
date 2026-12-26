@@ -175,6 +175,10 @@ if (PLATFORM_DESKTOP)
         list(APPEND APP_PLATFORM_LIB ${AVFORMAT_LIB})
     endif ()
 
+    if (UNIX AND NOT APPLE AND USE_GLFW AND NOT MPV_SW_RENDER)
+        include(WaylandHDR)
+    endif ()
+
     find_package(WebP)
     if (WebP_FOUND)
         list(APPEND APP_PLATFORM_OPTION -DUSE_WEBP)

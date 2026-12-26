@@ -23,7 +23,7 @@
 #include "utils/thread.hpp"
 #include <curl/curl.h>
 #include "view/mpv_core.hpp"
-#include "view/wayland_video_surface.hpp"
+#include "view/hdr_output.hpp"
 #include "view/selector_cell.hpp"
 #include "api/analytics.hpp"
 #include "api/jellyfin.hpp"
@@ -165,8 +165,8 @@ void SettingTab::onCreate() {
         MPVCore::instance().restart();
     });
 
-#if defined(USE_WAYLAND_HDR)
-    if (WaylandVideoSurface::isWaylandSession()) {
+#if defined(USE_HDR_OUTPUT)
+    if (HdrOutput::isAvailable()) {
         btnHDR->init("main/setting/playback/hdr"_i18n, MPVCore::HDR_OUTPUT, [&conf](bool value) {
             if (MPVCore::HDR_OUTPUT == value) return;
             MPVCore::HDR_OUTPUT = value;

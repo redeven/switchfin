@@ -4,7 +4,7 @@
 
 ### Added
 
-* player: add HDR output on Linux Wayland (HDR10 and HLG)
+* player: add HDR output on Linux Wayland and in SteamOS Gaming Mode (HDR10 and HLG)
 
 ## [1.0.1]
 

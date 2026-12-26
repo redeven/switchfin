@@ -357,12 +357,9 @@ void MPVCore::init() {
         opengl_fbo.fbo = default_framebuffer;
         mpv_params     = opengl_params;
         params         = opengl_init;
-#ifdef USE_WAYLAND_HDR
-        if (MPVCore::HDR_OUTPUT) this->videoSurface = WaylandVideoSurface::create();
-        surface_depth = 0;
-        if (this->videoSurface) {
-            opengl_fbo.fbo = 0;
-            surface_depth  = this->videoSurface->getDepth();
+#ifdef USE_HDR_OUTPUT
+        if (MPVCore::HDR_OUTPUT) this->hdrOutput = HdrOutput::create();
+        if (this->hdrOutput) {
             userTargetTrc  = getString("target-trc");
             userTargetPrim = getString("target-prim");
             userTargetPeak = getString("target-peak");
@@ -395,15 +392,18 @@ void MPVCore::init() {
 #endif
 
 #ifndef ANDROID
-    {
-#ifdef USE_WAYLAND_HDR
-        WaylandVideoSurface::ContextGuard guard(this->videoSurface.get());
-#endif
+    auto createContext = [&]() {
         if (mpv_render_context_create(&mpv_context, mpv, params) < 0) {
             mpv_terminate_destroy(mpv);
             brls::fatal("failed to initialize mpv context");
         }
-    }
+    };
+#ifdef USE_HDR_OUTPUT
+    if (this->hdrOutput)
+        this->hdrOutput->withContext(createContext);
+    else
+#endif
+        createContext();
 #endif
     brls::Logger::info("version: {} ffmpeg {}", getString("mpv-version"), getString("ffmpeg-version"));
 
@@ -453,14 +453,16 @@ void MPVCore::clean() {
     render_pending = false;
 #endif
     if (this->mpv_context) {
-#ifdef USE_WAYLAND_HDR
-        WaylandVideoSurface::ContextGuard guard(this->videoSurface.get());
+#ifdef USE_HDR_OUTPUT
+        if (this->hdrOutput)
+            this->hdrOutput->withContext([this]() { mpv_render_context_free(this->mpv_context); });
+        else
 #endif
-        mpv_render_context_free(this->mpv_context);
+            mpv_render_context_free(this->mpv_context);
         this->mpv_context = nullptr;
     }
-#ifdef USE_WAYLAND_HDR
-    this->videoSurface.reset();
+#ifdef USE_HDR_OUTPUT
+    this->hdrOutput.reset();
 #endif
 
     brls::Logger::info("trying terminate mpv");
@@ -615,11 +617,8 @@ void MPVCore::draw(brls::Rect area, float alpha) {
 #else
     // 只在非透明时绘制视频，可以避免退出页面时视频画面残留
     if (alpha >= 1 && !this->video_stopped) {
-#ifdef USE_WAYLAND_HDR
-        if (this->videoSurface) {
-            this->drawVideoSurface();
-            return;
-        }
+#ifdef USE_HDR_OUTPUT
+        if (this->hdrOutput && this->drawHdrOutput()) return;
 #endif
 #ifdef BOREALIS_USE_D3D11
         brls::D3D11Render *d3d11Render =
@@ -653,27 +652,28 @@ void MPVCore::draw(brls::Rect area, float alpha) {
 #endif
 }
 
-#ifdef USE_WAYLAND_HDR
-void MPVCore::drawVideoSurface() {
-    if (videoSurface->dispatchEvents()) this->updateColorTarget();
-    videoSurface->resize();
-    opengl_fbo.w = videoSurface->getWidth();
-    opengl_fbo.h = videoSurface->getHeight();
-    {
-        WaylandVideoSurface::ContextGuard guard(videoSurface.get());
-        mpv_render_context_render(this->mpv_context, mpv_params);
-        videoSurface->present();
-        mpv_render_context_report_swap(this->mpv_context);
-    }
-    // The video is below the window: make the window transparent before the UI is drawn
-    glClearColor(0, 0, 0, 0);
-    glClear(GL_COLOR_BUFFER_BIT);
+#ifdef USE_HDR_OUTPUT
+bool MPVCore::drawHdrOutput() {
+    if (hdrOutput->pollDisplay()) this->updateColorTarget();
+    const bool drawn = hdrOutput->drawVideo([this](int framebuffer, int width, int height, int depth) {
+        mpv_opengl_fbo fbo{framebuffer, width, height, 0};
+        mpv_render_param params[] = {
+            {MPV_RENDER_PARAM_OPENGL_FBO, &fbo},
+            {MPV_RENDER_PARAM_FLIP_Y, &flip_y},
+            {MPV_RENDER_PARAM_DEPTH, &depth},
+            {MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME, &block_for_target_time},
+            {MPV_RENDER_PARAM_INVALID, nullptr},
+        };
+        mpv_render_context_render(this->mpv_context, params);
+    });
+    if (drawn) mpv_render_context_report_swap(this->mpv_context);
+    return drawn;
 }
 
 MPVCore::ColorTarget MPVCore::selectColorTarget() {
     ColorTarget target;
     const std::string gamma = getString("video-params/gamma");
-    if (!videoSurface->displayIsHdr() || (gamma != "pq" && gamma != "hlg")) return target;
+    if (!hdrOutput->displayIsHdr() || (gamma != "pq" && gamma != "hlg")) return target;
 
     target.hdr = true;
     if (gamma == "hlg") {
@@ -702,8 +702,8 @@ void MPVCore::updateColorTarget() {
         return;
     colorTarget = target;
 
-    const bool hdr = target.hdr && videoSurface->setHdr(target.metadata);
-    if (!hdr) videoSurface->setSdr();
+    const bool hdr = target.hdr && hdrOutput->setHdr(target.metadata);
+    if (!hdr) hdrOutput->setSdr();
     brls::Logger::info("MPVCore => {} output", hdr ? "HDR" : "SDR");
 
     // Synchronous, so that the next rendered frame matches the surface
@@ -772,8 +772,8 @@ void MPVCore::eventMainLoop() {
         case MPV_EVENT_END_FILE: {
             // event 7: 文件播放结束
             this->video_stopped = true;
-#ifdef USE_WAYLAND_HDR
-            if (this->videoSurface) this->videoSurface->hide();
+#ifdef USE_HDR_OUTPUT
+            if (this->hdrOutput) this->hdrOutput->hide();
 #endif
             auto node = (mpv_event_end_file *)event->data;
             if (node->reason == MPV_END_FILE_REASON_ERROR) {
@@ -814,9 +814,12 @@ void MPVCore::eventMainLoop() {
                 mpvCoreEvent.fire(MpvEventEnum::TRACKS_CHANGED);
                 break;
             }
-#ifdef USE_WAYLAND_HDR
+#ifdef USE_HDR_OUTPUT
             if (event->reply_userdata == 12) {
-                if (this->videoSurface) this->updateColorTarget();
+                if (this->hdrOutput) {
+                    this->hdrOutput->pollDisplay();
+                    this->updateColorTarget();
+                }
                 break;
             }
 #endif
@@ -891,8 +894,8 @@ void MPVCore::reset() {
     this->cache_speed = 0;  // Bps
     this->playback_time = 0;
     this->video_progress = 0;
-#ifdef USE_WAYLAND_HDR
-    if (this->videoSurface) this->videoSurface->hide();
+#ifdef USE_HDR_OUTPUT
+    if (this->hdrOutput) this->hdrOutput->hide();
 #endif
 
     setFrameSize(rect);

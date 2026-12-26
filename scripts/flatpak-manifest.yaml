@@ -7,6 +7,8 @@ finish-args:
   - --share=ipc
   - --socket=fallback-x11
   - --socket=wayland
+  # HDR in SteamOS Gaming Mode
+  - --filesystem=xdg-run/gamescope-0:ro
   # This program is designed for controller
   - --device=all
   - --share=network

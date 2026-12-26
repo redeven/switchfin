@@ -8,7 +8,7 @@
 #include <borealis/core/singleton.hpp>
 #include <mpv/client.h>
 #include <utils/event.hpp>
-#include "view/wayland_video_surface.hpp"
+#include "view/hdr_output.hpp"
 #ifdef MPV_SW_RENDER
 #include <mpv/render.h>
 #else
@@ -185,7 +185,7 @@ public:
     // 视频缓存（是否使用内存缓存视频，值为缓存的大小，单位MB）
     inline static int INMEMORY_CACHE = 0;
 
-    // Send HDR videos to the display without tone mapping them to SDR (needs USE_WAYLAND_HDR)
+    // Send HDR videos to the display without tone mapping them to SDR (needs USE_HDR_OUTPUT)
     inline static bool HDR_OUTPUT = true;
 
     // 硬件解码
@@ -295,11 +295,9 @@ private:
     GLint default_framebuffer = 0;
     mpv_opengl_fbo opengl_fbo{};
     int flip_y{1};
-    int surface_depth{0};  // 0: mpv assumes 8 bits
-    mpv_render_param opengl_params[5] = {
+    mpv_render_param opengl_params[4] = {
         {MPV_RENDER_PARAM_OPENGL_FBO, &opengl_fbo},
         {MPV_RENDER_PARAM_FLIP_Y, &flip_y},
-        {MPV_RENDER_PARAM_DEPTH, &surface_depth},
         {MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME, &block_for_target_time},
         {MPV_RENDER_PARAM_INVALID, nullptr},
     };
@@ -310,14 +308,14 @@ private:
     MPVRenderTicking renderTicking{this};
 #endif
 
-#ifdef USE_WAYLAND_HDR
+#ifdef USE_HDR_OUTPUT
     struct ColorTarget {
         bool hdr = false;
         std::string peak;
         HdrMetadata metadata;
     };
 
-    std::unique_ptr<WaylandVideoSurface> videoSurface;
+    std::unique_ptr<HdrOutput> hdrOutput;
     ColorTarget colorTarget;
     // Values from the user's mpv.conf, used whenever the output is not HDR
     std::string userTargetTrc, userTargetPrim, userTargetPeak;
@@ -325,7 +323,8 @@ private:
     /// Decide between HDR and SDR output for the current video and display
     void updateColorTarget();
     ColorTarget selectColorTarget();
-    void drawVideoSurface();
+    /// @return false if the video has to be drawn into the window instead
+    bool drawHdrOutput();
 #endif
 
     // MPV 内部事件，传递内容为: 事件类型

@@ -1,10 +1,9 @@
 #pragma once
 
-#ifdef USE_WAYLAND_HDR
+#ifdef USE_HDR_OUTPUT
 
-#include <array>
+#include "view/hdr_output.hpp"
 #include <cstdint>
-#include <memory>
 
 struct wl_compositor;
 struct wl_display;
@@ -21,81 +20,35 @@ struct wp_image_description_v1;
 struct wp_viewport;
 struct wp_viewporter;
 
-/// HDR10 static metadata, luminances in cd/m². Zero means unknown.
-struct HdrMetadata {
-    double minLuma = 0;
-    double maxLuma = 0;
-    double maxCll = 0;
-    double maxFall = 0;
-    // xy pairs of red, green, blue and white
-    std::array<double, 8> primaries{};
-
-    bool operator==(const HdrMetadata& other) const {
-        return minLuma == other.minLuma && maxLuma == other.maxLuma && maxCll == other.maxCll &&
-               maxFall == other.maxFall && primaries == other.primaries;
-    }
-};
-
 /// Wayland subsurface below the application window, with its own EGL context.
 /// The compositor blends the SDR user interface over it, so the video can use
 /// a different color space than the window.
-class WaylandVideoSurface {
+class WaylandVideoSurface : public HdrOutput {
 public:
-    /// Makes the EGL context of a surface current during its lifetime.
-    /// Does nothing when the surface is null.
-    class ContextGuard {
-    public:
-        explicit ContextGuard(const WaylandVideoSurface* surface);
-        ~ContextGuard();
-        ContextGuard(const ContextGuard&) = delete;
-        ContextGuard& operator=(const ContextGuard&) = delete;
-
-    private:
-        bool active = false;
-        void* display = nullptr;
-        void* drawSurface = nullptr;
-        void* readSurface = nullptr;
-        void* context = nullptr;
-    };
-
     static bool isWaylandSession();
 
     /// Must be called before the application window is created.
     static void requestTransparentWindow();
 
-    /// @return nullptr if the window, the driver or the compositor lacks a requirement
     static std::unique_ptr<WaylandVideoSurface> create();
 
-    ~WaylandVideoSurface();
+    ~WaylandVideoSurface() override;
 
-    /// Match the size of the application window.
-    void resize();
-
-    /// Show the rendered frame. It appears together with the next window frame.
-    void present();
-
-    void hide();
-
-    /// @return true if displayIsHdr() may have changed
-    bool dispatchEvents();
-
-    bool displayIsHdr() const { return displayHdr; }
-
-    /// Tag the surface as BT.2020 PQ.
-    bool setHdr(const HdrMetadata& metadata);
-
-    void setSdr();
-
-    int getWidth() const { return width; }
-    int getHeight() const { return height; }
-    /// Bits per color channel
-    int getDepth() const { return depth; }
+    void withContext(const std::function<void()>& task) override;
+    bool drawVideo(const Render& render) override;
+    void hide() override;
+    bool pollDisplay() override;
+    bool displayIsHdr() const override { return displayHdr; }
+    bool setHdr(const HdrMetadata& metadata) override;
+    void setSdr() override;
 
 private:
     WaylandVideoSurface() = default;
 
     struct Listeners;
 
+    /// Match the size of the application window.
+    void resize();
     bool init();
     bool bindGlobals();
     bool createSurface();

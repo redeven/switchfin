@@ -1,9 +1,10 @@
-#ifdef USE_WAYLAND_HDR
+#ifdef USE_HDR_OUTPUT
 
 #include "view/wayland_video_surface.hpp"
-#include <borealis/core/application.hpp>
 #include <borealis/core/logger.hpp>
-#include <borealis/platforms/glfw/glfw_video.hpp>
+#include <glad/glad.h>
+#define GLFW_INCLUDE_NONE
+#include <GLFW/glfw3.h>
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -28,22 +29,11 @@ namespace {
 
 constexpr double PQ_MAX_LUMA = 10000;
 
-GLFWwindow* getWindow() {
-    auto* context = dynamic_cast<brls::GLFWVideoContext*>(brls::Application::getPlatform()->getVideoContext());
-    return context ? context->getGLFWWindow() : nullptr;
-}
-
 enum class DescriptionState { Pending, Ready, Failed };
 
 template <typename T>
 T* bind(wl_registry* registry, uint32_t name, const wl_interface& interface, uint32_t version) {
     return static_cast<T*>(wl_registry_bind(registry, name, &interface, version));
-}
-
-bool hasExtension(EGLDisplay display, const char* name) {
-    const char* extensions = eglQueryString(display, EGL_EXTENSIONS);
-    if (!extensions) return false;
-    return fmt::format(" {} ", extensions).find(fmt::format(" {} ", name)) != std::string::npos;
 }
 
 EGLint configAttrib(EGLDisplay display, EGLConfig config, EGLint attribute) {
@@ -52,10 +42,11 @@ EGLint configAttrib(EGLDisplay display, EGLConfig config, EGLint attribute) {
     return value;
 }
 
-EGLConfig chooseConfig(EGLDisplay display, EGLint renderable, int depth, EGLint componentType) {
+EGLConfig chooseConfig(
+    EGLDisplay display, EGLint renderable, int depth, EGLint componentType, bool componentTypeSupported) {
     std::vector<EGLint> attribs = {EGL_SURFACE_TYPE, EGL_WINDOW_BIT, EGL_RENDERABLE_TYPE, renderable, EGL_RED_SIZE,
         depth, EGL_GREEN_SIZE, depth, EGL_BLUE_SIZE, depth};
-    if (hasExtension(display, "EGL_EXT_pixel_format_float")) {
+    if (componentTypeSupported) {
         attribs.push_back(EGL_COLOR_COMPONENT_TYPE_EXT);
         attribs.push_back(componentType);
     } else if (componentType != EGL_COLOR_COMPONENT_TYPE_FIXED_EXT) {
@@ -199,20 +190,6 @@ struct WaylandVideoSurface::Listeners {
     }
 };
 
-WaylandVideoSurface::ContextGuard::ContextGuard(const WaylandVideoSurface* surface) {
-    if (!surface) return;
-    display = eglGetCurrentDisplay();
-    drawSurface = eglGetCurrentSurface(EGL_DRAW);
-    readSurface = eglGetCurrentSurface(EGL_READ);
-    context = eglGetCurrentContext();
-    active = eglMakeCurrent(surface->eglDisplay, surface->eglSurface, surface->eglSurface, surface->eglContext);
-    if (!active) brls::Logger::error("WaylandVideoSurface: eglMakeCurrent failed: {:#x}", eglGetError());
-}
-
-WaylandVideoSurface::ContextGuard::~ContextGuard() {
-    if (active) eglMakeCurrent(display, drawSurface, readSurface, context);
-}
-
 bool WaylandVideoSurface::isWaylandSession() { return glfwGetPlatform() == GLFW_PLATFORM_WAYLAND; }
 
 void WaylandVideoSurface::requestTransparentWindow() {
@@ -285,12 +262,13 @@ bool WaylandVideoSurface::createContext() {
 
     const bool gles = eglQueryAPI() == EGL_OPENGL_ES_API;
     const EGLint renderable = gles ? EGL_OPENGL_ES3_BIT : EGL_OPENGL_BIT;
+    const bool floatConfigs = hasEglExtension(eglDisplay, "EGL_EXT_pixel_format_float");
 
     depth = 10;
-    EGLConfig config = chooseConfig(eglDisplay, renderable, depth, EGL_COLOR_COMPONENT_TYPE_FIXED_EXT);
+    EGLConfig config = chooseConfig(eglDisplay, renderable, depth, EGL_COLOR_COMPONENT_TYPE_FIXED_EXT, floatConfigs);
     if (!config) {
         depth = 16;
-        config = chooseConfig(eglDisplay, renderable, depth, EGL_COLOR_COMPONENT_TYPE_FLOAT_EXT);
+        config = chooseConfig(eglDisplay, renderable, depth, EGL_COLOR_COMPONENT_TYPE_FLOAT_EXT, floatConfigs);
     }
     if (!config) return false;
 
@@ -308,7 +286,7 @@ bool WaylandVideoSurface::createContext() {
     if (!eglWindow) return false;
 
     std::vector<EGLint> surfaceAttribs;
-    if (hasExtension(eglDisplay, "EGL_EXT_present_opaque")) surfaceAttribs = {EGL_PRESENT_OPAQUE_EXT, EGL_TRUE};
+    if (hasEglExtension(eglDisplay, "EGL_EXT_present_opaque")) surfaceAttribs = {EGL_PRESENT_OPAQUE_EXT, EGL_TRUE};
     surfaceAttribs.push_back(EGL_NONE);
     eglSurface = eglCreateWindowSurface(
         eglDisplay, config, reinterpret_cast<EGLNativeWindowType>(eglWindow), surfaceAttribs.data());
@@ -355,9 +333,25 @@ void WaylandVideoSurface::resize() {
     wp_viewport_set_destination(viewport, windowWidth, windowHeight);
 }
 
-void WaylandVideoSurface::present() {
-    eglSwapBuffers(eglDisplay, eglSurface);
+void WaylandVideoSurface::withContext(const std::function<void()>& task) {
+    if (!eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext))
+        brls::Logger::error("WaylandVideoSurface: eglMakeCurrent failed: {:#x}", eglGetError());
+    task();
+    glfwMakeContextCurrent(getWindow());
+}
+
+bool WaylandVideoSurface::drawVideo(const Render& render) {
+    resize();
+    withContext([this, &render]() {
+        render(0, width, height, depth);
+        eglSwapBuffers(eglDisplay, eglSurface);
+    });
     visible = true;
+
+    // The video is below the window: make the window transparent before the UI is drawn
+    glClearColor(0, 0, 0, 0);
+    glClear(GL_COLOR_BUFFER_BIT);
+    return true;
 }
 
 void WaylandVideoSurface::hide() {
@@ -367,7 +361,7 @@ void WaylandVideoSurface::hide() {
     visible = false;
 }
 
-bool WaylandVideoSurface::dispatchEvents() {
+bool WaylandVideoSurface::pollDisplay() {
     wl_display_dispatch_queue_pending(display, queue);
     return std::exchange(displayChanged, false);
 }

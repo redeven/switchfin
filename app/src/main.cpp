@@ -80,7 +80,7 @@ int main(int argc, char* argv[]) {
     // Return directly to the desktop when closing the application (only for NX)
     brls::Application::getPlatform()->exitToHomeMode(true);
 
-#ifdef USE_WAYLAND_HDR
+#ifdef USE_HDR_OUTPUT
     if (MPVCore::HDR_OUTPUT) WaylandVideoSurface::requestTransparentWindow();
 #endif
     brls::Application::createWindow(fmt::format("{} for {}", AppVersion::getPackageName(), AppVersion::getPlatform()));

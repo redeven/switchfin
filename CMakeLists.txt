@@ -176,7 +176,7 @@ if (PLATFORM_DESKTOP)
     endif ()
 
     if (UNIX AND NOT APPLE AND USE_GLFW AND NOT MPV_SW_RENDER)
-        include(WaylandHDR)
+        include(HDR)
     endif ()
 
     find_package(WebP)

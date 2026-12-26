@@ -6,6 +6,10 @@
 
 * player: add HDR output on Linux Wayland and in SteamOS Gaming Mode (HDR10 and HLG)
 
+### Fixed
+
+* input: fix short gamepad button taps being missed on Linux
+
 ## [1.0.1]
 
 ### Added

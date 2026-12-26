@@ -2,6 +2,7 @@
 
 #include "utils/config.hpp"
 #include "utils/download.hpp"
+#include "utils/sdl_gamepad.hpp"
 #include "utils/thread.hpp"
 #include "api/analytics.hpp"
 
@@ -84,6 +85,9 @@ int main(int argc, char* argv[]) {
     if (MPVCore::HDR_OUTPUT) WaylandVideoSurface::requestTransparentWindow();
 #endif
     brls::Application::createWindow(fmt::format("{} for {}", AppVersion::getPackageName(), AppVersion::getPlatform()));
+#ifdef USE_SDL3_GAMEPAD
+    SdlGamepadSource::install();
+#endif
 
     // Have the application register an action on every activity that will quit when you press BUTTON_START
     brls::Application::setGlobalQuit(false);

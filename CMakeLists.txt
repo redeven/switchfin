@@ -105,6 +105,10 @@ if (PLATFORM_SWITCH OR PLATFORM_PSV OR PLATFORM_PS4)
     endif ()
 endif ()
 
+if (UNIX AND NOT APPLE AND PLATFORM_DESKTOP AND USE_GLFW)
+    include(Gamepad)
+endif ()
+
 # build borealis and other third party libraries
 add_subdirectory(library)
 

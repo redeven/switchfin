@@ -1,0 +1,94 @@
+diff --git a/library/include/borealis/platforms/glfw/glfw_input.hpp b/library/include/borealis/platforms/glfw/glfw_input.hpp
+index 69ffa53c..818360b3 100644
+--- a/library/include/borealis/platforms/glfw/glfw_input.hpp
++++ b/library/include/borealis/platforms/glfw/glfw_input.hpp
+@@ -17,6 +17,7 @@
+ #pragma once
+ 
+ #include <cstdint>
++#include <memory>
+ #include <borealis/core/input.hpp>
+ 
+ #define GLFW_INCLUDE_NONE
+@@ -25,6 +26,20 @@
+ namespace brls
+ {
+ 
++// Replaces the GLFW gamepad polling when set on the input manager
++class GamepadSource
++{
++  public:
++    virtual ~GamepadSource() = default;
++
++    /// Called once per processed frame, before any state is read
++    virtual void beginFrame(bool focused) = 0;
++
++    virtual short getConnectedCount() = 0;
++
++    virtual void updateState(ControllerState* state, int controller) = 0;
++};
++
+ // Input manager for GLFW gamepad and keyboard
+ class GLFWInputManager : public InputManager
+ {
+@@ -49,6 +64,8 @@ class GLFWInputManager : public InputManager
+     
+     void setPointerLock(bool lock) override;
+ 
++    void setGamepadSource(std::unique_ptr<GamepadSource> source);
++
+   private:
+     Point scrollOffset;
+     Point pointerOffset;
+@@ -57,6 +74,7 @@ class GLFWInputManager : public InputManager
+     static void cursorCallback(GLFWwindow* window, double xoffset, double yoffset);
+     static void keyboardCallback(GLFWwindow* window, int key, int scancode, int action, int mods);
+     GLFWwindow* window;
++    std::unique_ptr<GamepadSource> gamepadSource;
+     bool pointerLocked = false;
+     // Keys GLFW cannot query, tracked by keyboardCallback
+     void setExtraKeyState(BrlsKeyboardScancode key, bool pressed);
+diff --git a/library/lib/platforms/glfw/glfw_input.cpp b/library/lib/platforms/glfw/glfw_input.cpp
+index fc16999c..8f04acaf 100644
+--- a/library/lib/platforms/glfw/glfw_input.cpp
++++ b/library/lib/platforms/glfw/glfw_input.cpp
+@@ -282,6 +282,9 @@ GLFWInputManager::GLFWInputManager(GLFWwindow* window)
+ 
+ short GLFWInputManager::getControllersConnectedCount()
+ {
++    if (gamepadSource)
++        return gamepadSource->getConnectedCount();
++
+     return controllersCount;
+ }
+ 
+@@ -358,6 +361,12 @@ void GLFWInputManager::updateUnifiedControllerState(ControllerState* state)
+ 
+ void GLFWInputManager::updateControllerState(ControllerState* state, int controller)
+ {
++    if (gamepadSource)
++    {
++        gamepadSource->updateState(state, controller);
++        return;
++    }
++
+     // Get gamepad state
+     GLFWgamepadstate glfwState = {};
+     glfwGetGamepadState(controller, &glfwState);
+@@ -445,8 +454,16 @@ void GLFWInputManager::setPointerLock(bool lock)
+     glfwSetInputMode(window, GLFW_CURSOR, state);
+ }
+ 
++void GLFWInputManager::setGamepadSource(std::unique_ptr<GamepadSource> source)
++{
++    gamepadSource = std::move(source);
++}
++
+ void GLFWInputManager::runloopStart()
+ {
++    if (gamepadSource)
++        gamepadSource->beginFrame(glfwGetWindowAttrib(window, GLFW_FOCUSED));
++
+     pointerOffset         = pointerOffsetBuffer;
+     pointerOffsetBuffer.x = 0;
+     pointerOffsetBuffer.y = 0;
